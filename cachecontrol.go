@@ -45,8 +45,9 @@ var defaultCacheTimes = map[string]time.Duration{
 // max age of 1 year, while text assets like HTML and CSS will have a max-age
 // of 1 hour. Use WithCacheTimes to pass custom times.
 //
-// If the upstream handler sets the Cache-Control header, it will not be changed
-// by this middleware.
+// Only successful (2xx) and 304 Not Modified responses are given a
+// Cache-Control header. If the upstream handler sets the Cache-Control header,
+// it will not be changed by this middleware.
 func CacheControl(opts ...CacheControlOption) func(http.Handler) http.Handler {
 	config := &cacheControlConfig{
 		cacheTimes: defaultCacheTimes,
@@ -74,10 +75,17 @@ type cacheControlWrapper struct {
 }
 
 func (c *cacheControlWrapper) WriteHeader(code int) {
+	if code < http.StatusOK && code != http.StatusSwitchingProtocols {
+		// Informational responses come before the final status
+		c.ResponseWriter.WriteHeader(code)
+		return
+	}
+
 	c.headers = true
 
-	if c.ResponseWriter.Header().Get("Cache-Control") != "" {
-		// Already has a Cache-Control header, don't replace it
+	// Don't cache errors or redirects, and don't replace an existing header
+	if (code < http.StatusOK || code >= http.StatusMultipleChoices) && code != http.StatusNotModified ||
+		c.ResponseWriter.Header().Get("Cache-Control") != "" {
 		c.ResponseWriter.WriteHeader(code)
 		return
 	}

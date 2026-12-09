@@ -8,6 +8,7 @@
   is absent
 - Fix RedirectTrailingSlashes redirecting to other hosts for paths
   starting with `//`
+- CacheControl no longer sets a max-age on error or redirect responses
 - TextLog's default output is now one line per request, and requests with no
   response body are logged as 200 rather than 0
 - Recover now aborts responses that had already started, and passes

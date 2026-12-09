@@ -1,12 +1,14 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCacheControl_DefaultBehavior(t *testing.T) {
@@ -202,4 +204,53 @@ func TestCacheControl_MultipleWrites(t *testing.T) {
 
 	assert.Equal(t, "max-age=3600", rr.Header().Get("Cache-Control"))
 	assert.Equal(t, "first second", rr.Body.String())
+}
+
+func TestCacheControl_StatusCodes(t *testing.T) {
+	tests := []struct {
+		code     int
+		expected string
+	}{
+		{http.StatusOK, "max-age=3600"},
+		{http.StatusNoContent, "max-age=3600"},
+		{http.StatusNotModified, "max-age=3600"},
+		{http.StatusFound, ""},
+		{http.StatusNotFound, ""},
+		{http.StatusInternalServerError, ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(http.StatusText(tt.code), func(t *testing.T) {
+			handler := CacheControl()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/plain")
+				w.WriteHeader(tt.code)
+			}))
+
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
+			rr := httptest.NewRecorder()
+
+			handler.ServeHTTP(rr, req)
+
+			assert.Equal(t, tt.code, rr.Code)
+			assert.Equal(t, tt.expected, rr.Header().Get("Cache-Control"))
+		})
+	}
+}
+
+func TestCacheControl_InformationalStatus(t *testing.T) {
+	server := httptest.NewServer(CacheControl()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		w.WriteHeader(http.StatusEarlyHints)
+		w.Write([]byte("content"))
+	})))
+	defer server.Close()
+
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL, nil)
+	require.NoError(t, err)
+	res, err := server.Client().Do(req)
+	require.NoError(t, err)
+	defer res.Body.Close()
+
+	assert.Equal(t, http.StatusOK, res.StatusCode)
+	assert.Equal(t, "max-age=3600", res.Header.Get("Cache-Control"))
 }

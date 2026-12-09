@@ -10,7 +10,7 @@ Contains a collection of generally useful middlewares for use with Go's built-in
 Automatically sets a `Cache-Control` header with a max-age based on the
 `Content-Type` header. By default, static assets like images, videos, and
 downloads get a max-age of 1 year, while text assets like HTML and CSS get a
-max-age of 1 hour.
+max-age of 1 hour. Only successful (2xx) and 304 responses are given a header.
 
 ```go
 package main

@@ -8,6 +8,8 @@
   is absent
 - Fix RedirectTrailingSlashes redirecting to other hosts for paths
   starting with `//`
+- Recover now aborts responses that had already started, and passes
+  `http.ErrAbortHandler` through
 - Response wrappers now apply their headers when flushed before writing,
   and support `http.ResponseController` (e.g. for hijacking connections)
 - Compress now flushes compressed data when the response is flushed

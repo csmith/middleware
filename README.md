@@ -295,7 +295,7 @@ func main() {
 ### Recover
 
 Recovers from downstream panics by logging them and returning a 500 error to
-the client.
+the client. If the response has already started, it is aborted instead.
 
 ```go
 package main

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -173,4 +174,32 @@ func TestErrorHandler_HeadersNotClearedWhenDisabled(t *testing.T) {
 	assert.Equal(t, "error-page", rr.Header().Get("X-Custom-Error"))
 	assert.Equal(t, "original-value", rr.Header().Get("X-Original-Header"))
 	assert.Equal(t, "application/json", rr.Header().Get("Content-Type"))
+}
+
+func TestErrorHandler_HeadersNotClearedWithCompress(t *testing.T) {
+	errorHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte("custom 404"))
+	})
+
+	nextHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte("default response"))
+	})
+
+	handler := ErrorHandler(
+		WithErrorHandler(http.StatusNotFound, errorHandler),
+		WithClearHeadersOnError(false),
+	)(Compress()(nextHandler))
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	rr := httptest.NewRecorder()
+
+	handler.ServeHTTP(rr, req)
+
+	assert.Equal(t, http.StatusNotFound, rr.Code)
+	assert.Equal(t, "custom 404", rr.Body.String())
+	assert.Empty(t, rr.Header().Get("Content-Encoding"))
+	assert.Empty(t, rr.Header().Get("Content-Length"))
 }

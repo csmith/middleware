@@ -18,7 +18,8 @@ func WithErrorHandler(statusCode int, handler http.Handler) ErrorHandlerOption {
 }
 
 // WithClearHeadersOnError sets whether or not the headers should be cleared
-// when a custom handler is invoked. True by default.
+// when a custom handler is invoked. True by default. Content-Encoding and
+// Content-Length are always cleared.
 func WithClearHeadersOnError(clearHeaders bool) ErrorHandlerOption {
 	return func(cfg *errorHandlerConfig) {
 		cfg.clearHeaders = clearHeaders
@@ -69,6 +70,10 @@ func (e *errorHandlingWrapper) WriteHeader(code int) {
 			for k := range e.ResponseWriter.Header() {
 				e.ResponseWriter.Header().Del(k)
 			}
+		} else {
+			// These describe the dropped body, not the one the handler writes.
+			e.ResponseWriter.Header().Del("Content-Encoding")
+			e.ResponseWriter.Header().Del("Content-Length")
 		}
 
 		h.ServeHTTP(e.ResponseWriter, e.req)

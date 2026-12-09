@@ -8,6 +8,8 @@
   is absent
 - Fix RedirectTrailingSlashes redirecting to other hosts for paths
   starting with `//`
+- ErrorHandler now always clears `Content-Encoding` and `Content-Length`
+  before calling a custom handler
 - CacheControl no longer sets a max-age on error or redirect responses
 - TextLog's default output is now one line per request, and requests with no
   response body are logged as 200 rather than 0

@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"hash"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 )
@@ -28,9 +29,10 @@ var supportedAlgorithms = map[SignatureAlgorithm]func() hash.Hash{
 }
 
 type verifySignatureConfig struct {
-	headerName string
-	algorithm  SignatureAlgorithm
-	secret     string
+	headerName  string
+	algorithm   SignatureAlgorithm
+	secret      string
+	maxBodySize int64
 }
 
 type VerifySignatureOption func(*verifySignatureConfig)
@@ -53,6 +55,15 @@ func WithSignatureSecret(secret string) VerifySignatureOption {
 	}
 }
 
+// WithSignatureMaxBodySize sets the largest request body, in bytes, that
+// VerifySignature will read. Larger requests receive a 413 response. The
+// default is 25 MiB.
+func WithSignatureMaxBodySize(size int64) VerifySignatureOption {
+	return func(config *verifySignatureConfig) {
+		config.maxBodySize = size
+	}
+}
+
 // VerifySignature returns a middleware that verifies request signatures using
 // HMAC. It reads the request body, computes the HMAC using the given algorithm
 // and secret, and compares it to the value in the specified header.
@@ -62,12 +73,23 @@ func WithSignatureSecret(secret string) VerifySignatureOption {
 // Both formats are accepted.
 //
 // Requests with a missing or invalid signature receive a 403 Forbidden response.
+//
+// VerifySignature panics if the header name or secret is empty, or the
+// algorithm is unsupported.
 func VerifySignature(opts ...VerifySignatureOption) func(http.Handler) http.Handler {
 	config := &verifySignatureConfig{
-		algorithm: SHA256,
+		algorithm:   SHA256,
+		maxBodySize: 25 << 20,
 	}
 	for _, opt := range opts {
 		opt(config)
+	}
+
+	if config.headerName == "" {
+		panic("middleware: signature header name must be set")
+	}
+	if config.secret == "" {
+		panic("middleware: signature secret must be set")
 	}
 
 	hashFunc, ok := supportedAlgorithms[config.algorithm]
@@ -77,6 +99,12 @@ func VerifySignature(opts ...VerifySignatureOption) func(http.Handler) http.Hand
 
 	algoStr := strings.ToLower(string(config.algorithm))
 
+	// Read one byte past the limit, to tell a body at the limit from one over it.
+	readLimit := config.maxBodySize
+	if readLimit < math.MaxInt64 {
+		readLimit++
+	}
+
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			headerValue := r.Header.Get(config.headerName)
@@ -85,10 +113,14 @@ func VerifySignature(opts ...VerifySignatureOption) func(http.Handler) http.Hand
 				return
 			}
 
-			body, err := io.ReadAll(r.Body)
+			body, err := io.ReadAll(io.LimitReader(r.Body, readLimit))
 			r.Body.Close()
 			if err != nil {
 				http.Error(w, "Failed to read request body", http.StatusBadRequest)
+				return
+			}
+			if int64(len(body)) > config.maxBodySize {
+				http.Error(w, "Request body too large", http.StatusRequestEntityTooLarge)
 				return
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))

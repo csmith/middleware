@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -9,8 +10,10 @@ import (
 	"encoding/hex"
 	"hash"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -84,4 +87,72 @@ func TestVerifySignature_UnsupportedAlgorithm(t *testing.T) {
 	assert.Panics(t, func() {
 		VerifySignature(WithSignatureAlgorithm(SignatureAlgorithm("md5")))
 	})
+}
+
+func TestVerifySignature_MissingConfig(t *testing.T) {
+	assert.Panics(t, func() {
+		VerifySignature(WithSignatureHeader("X-Signature"))
+	})
+	assert.Panics(t, func() {
+		VerifySignature(WithSignatureHeader("X-Signature"), WithSignatureSecret(""))
+	})
+	assert.Panics(t, func() {
+		VerifySignature(WithSignatureSecret("secret"))
+	})
+}
+
+func TestVerifySignature_MaxBodySize(t *testing.T) {
+	handler := VerifySignature(
+		WithSignatureHeader("X-Signature"),
+		WithSignatureSecret("secret"),
+		WithSignatureMaxBodySize(4),
+	)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		w.Write(body)
+	}))
+
+	tests := []struct {
+		body           string
+		expectedStatus int
+	}{
+		{"1234", http.StatusOK},
+		{"12345", http.StatusRequestEntityTooLarge},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.body, func(t *testing.T) {
+			req := httptest.NewRequestWithContext(
+				context.Background(),
+				http.MethodPost,
+				"/webhook",
+				strings.NewReader(tt.body),
+			)
+			req.Header.Set("X-Signature", hmacHex(sha256.New, "secret", []byte(tt.body)))
+			rr := httptest.NewRecorder()
+
+			handler.ServeHTTP(rr, req)
+
+			assert.Equal(t, tt.expectedStatus, rr.Code)
+		})
+	}
+}
+
+func TestVerifySignature_MaxBodySizeUnlimited(t *testing.T) {
+	handler := VerifySignature(
+		WithSignatureHeader("X-Signature"),
+		WithSignatureSecret("secret"),
+		WithSignatureMaxBodySize(math.MaxInt64),
+	)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		w.Write(body)
+	}))
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/webhook", strings.NewReader("body"))
+	req.Header.Set("X-Signature", hmacHex(sha256.New, "secret", []byte("body")))
+	rr := httptest.NewRecorder()
+
+	handler.ServeHTTP(rr, req)
+
+	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.Equal(t, "body", rr.Body.String())
 }

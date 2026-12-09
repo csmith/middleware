@@ -411,6 +411,9 @@ formats are accepted. Supported algorithms are `SHA1`, `SHA256` (the default),
 and `SHA512`.
 
 Requests with a missing or invalid signature receive a 403 Forbidden response.
+Bodies over 25 MiB receive a 413 response; use `WithSignatureMaxBodySize` to
+change the limit. The header name and secret must be set, or the middleware
+will panic.
 
 ```go
 package main

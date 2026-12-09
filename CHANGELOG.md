@@ -2,24 +2,32 @@
 
 ## Unreleased
 
-### Bug fixes
+### Security hardening
 
-- CrossOriginProtection now checks the `Origin` header when `Sec-Fetch-Site`
-  is absent
 - Fix RedirectTrailingSlashes redirecting to other hosts for paths
   starting with `//`
-- ErrorHandler now always clears `Content-Encoding` and `Content-Length`
-  before calling a custom handler
-- CacheControl no longer sets a max-age on error or redirect responses
-- TextLog's default output is now one line per request, and requests with no
-  response body are logged as 200 rather than 0
+- CrossOriginProtection now checks the `Origin` header when `Sec-Fetch-Site`
+  is absent
+- VerifySignature now panics if the header name or secret is empty, and
+  rejects bodies over 25 MiB (configurable with `WithSignatureMaxBodySize`)
+
+### Other changes
+
+- Response wrappers now support `http.ResponseController` (e.g. for hijacking
+  connections)
 - Recover now aborts responses that had already started, and passes
   `http.ErrAbortHandler` through
-- Response wrappers now apply their headers when flushed before writing,
-  and support `http.ResponseController` (e.g. for hijacking connections)
-- Compress now flushes compressed data when the response is flushed
-- Compress no longer corrupts empty responses or re-encodes responses that
-  already have a Content-Encoding
+- CacheControl no longer sets a max-age on error or redirect responses
+
+### Bug fixes
+
+- Fix Compress corrupting empty and already-encoded responses, and not
+  flushing compressed data
+- Response wrappers now apply their headers when flushed before writing
+- ErrorHandler now always clears `Content-Encoding` and `Content-Length`
+  before calling a custom handler
+- TextLog's default output is now one line per request, and requests with no
+  response body are logged as 200 rather than 0
 
 ## 1.4.0 - 2026-11-15
 

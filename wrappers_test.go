@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
+	"net/textproto"
 	"testing"
 	"time"
 
@@ -151,6 +153,76 @@ func TestWrappers_ResponseController(t *testing.T) {
 			body, err := io.ReadAll(res.Body)
 			require.NoError(t, err)
 			assert.Equal(t, "hijacked", string(body))
+		})
+	}
+}
+
+func TestWrappers_InformationalStatus(t *testing.T) {
+	logged := make(chan string, 1)
+	tests := []struct {
+		name       string
+		middleware func(http.Handler) http.Handler
+		check      func(t *testing.T, earlyHints textproto.MIMEHeader, res *http.Response, body []byte)
+	}{
+		{
+			name:       "Headers",
+			middleware: Headers(WithHeader("X-Test", "yes")),
+			check: func(t *testing.T, earlyHints textproto.MIMEHeader, res *http.Response, body []byte) {
+				assert.Empty(t, earlyHints.Values("X-Test"))
+				assert.Equal(t, []string{"yes"}, res.Header.Values("X-Test"))
+			},
+		},
+		{
+			name:       "TextLog",
+			middleware: TextLog(WithTextLogSink(func(s string) { logged <- s })),
+			check: func(t *testing.T, earlyHints textproto.MIMEHeader, res *http.Response, body []byte) {
+				assert.Contains(t, <-logged, `" 200 7`)
+			},
+		},
+		{
+			name: "ErrorHandler",
+			middleware: ErrorHandler(
+				WithErrorHandler(http.StatusOK, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Write([]byte("replaced"))
+				})),
+			),
+			check: func(t *testing.T, earlyHints textproto.MIMEHeader, res *http.Response, body []byte) {
+				assert.Equal(t, "replaced", string(body))
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(tt.middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusEarlyHints)
+				w.Write([]byte("content"))
+			})))
+			defer server.Close()
+
+			var earlyHints textproto.MIMEHeader
+			trace := &httptrace.ClientTrace{
+				Got1xxResponse: func(code int, header textproto.MIMEHeader) error {
+					earlyHints = header
+					return nil
+				},
+			}
+			req, err := http.NewRequestWithContext(
+				httptrace.WithClientTrace(context.Background(), trace),
+				http.MethodGet,
+				server.URL,
+				nil,
+			)
+			require.NoError(t, err)
+			res, err := server.Client().Do(req)
+			require.NoError(t, err)
+			defer res.Body.Close()
+
+			body, err := io.ReadAll(res.Body)
+			require.NoError(t, err)
+			require.NotNil(t, earlyHints)
+			assert.Equal(t, http.StatusOK, res.StatusCode)
+			tt.check(t, earlyHints, res, body)
 		})
 	}
 }

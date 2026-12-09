@@ -147,6 +147,12 @@ type textLogWrapper struct {
 }
 
 func (t *textLogWrapper) WriteHeader(code int) {
+	if code < http.StatusOK && code != http.StatusSwitchingProtocols {
+		// Informational responses come before the final status
+		t.ResponseWriter.WriteHeader(code)
+		return
+	}
+
 	t.headers = true
 	t.status = code
 	t.ResponseWriter.WriteHeader(code)

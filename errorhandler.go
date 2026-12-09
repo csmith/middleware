@@ -63,6 +63,12 @@ type errorHandlingWrapper struct {
 }
 
 func (e *errorHandlingWrapper) WriteHeader(code int) {
+	if code < http.StatusOK && code != http.StatusSwitchingProtocols {
+		// Informational responses come before the final status
+		e.ResponseWriter.WriteHeader(code)
+		return
+	}
+
 	e.headers = true
 	if h, ok := e.conf.handlers[code]; ok {
 		e.drop = true

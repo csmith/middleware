@@ -24,6 +24,8 @@
 - Fix Compress corrupting empty and already-encoded responses, and not
   flushing compressed data
 - Response wrappers now apply their headers when flushed before writing
+- Headers, TextLog and ErrorHandler no longer treat informational (1xx)
+  responses as the final status
 - ErrorHandler now always clears `Content-Encoding` and `Content-Length`
   before calling a custom handler
 - TextLog's default output is now one line per request, and requests with no

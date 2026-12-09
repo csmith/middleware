@@ -47,6 +47,12 @@ type headersWrapper struct {
 }
 
 func (h *headersWrapper) WriteHeader(code int) {
+	if code < http.StatusOK && code != http.StatusSwitchingProtocols {
+		// Informational responses come before the final status
+		h.ResponseWriter.WriteHeader(code)
+		return
+	}
+
 	h.headers = true
 	for k := range h.conf.headers {
 		for _, v := range h.conf.headers[k] {

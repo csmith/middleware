@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+
+- Compress no longer corrupts empty responses or re-encodes responses that
+  already have a Content-Encoding
+
 ## 1.4.0 - 2026-11-15
 
  - Added ObserveRequests middleware, to make it easier to do

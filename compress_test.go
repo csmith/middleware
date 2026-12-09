@@ -2,9 +2,12 @@ package middleware
 
 import (
 	"compress/gzip"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
+	"net/textproto"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -177,6 +180,92 @@ func TestCompress_WithCompressionCheck_NilCheck(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "test content", string(decompressed))
 	assert.Equal(t, "gzip", rr.Header().Get("Content-Encoding"))
+}
+
+func TestCompress_EmptyResponse(t *testing.T) {
+	handler := Compress()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	rr := httptest.NewRecorder()
+
+	handler.ServeHTTP(rr, req)
+
+	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.Empty(t, rr.Body.Bytes())
+	assert.Empty(t, rr.Header().Get("Content-Encoding"))
+}
+
+func TestCompress_AlreadyEncoded(t *testing.T) {
+	handler := Compress()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Encoding", "br")
+		w.Write([]byte("brotli bytes"))
+	}))
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
+	req.Header.Set("Accept-Encoding", "gzip, br")
+	rr := httptest.NewRecorder()
+
+	handler.ServeHTTP(rr, req)
+
+	assert.Equal(t, "brotli bytes", rr.Body.String())
+	assert.Equal(t, "br", rr.Header().Get("Content-Encoding"))
+}
+
+func TestCompress_NoBodyStatuses(t *testing.T) {
+	for _, code := range []int{http.StatusNoContent, http.StatusNotModified} {
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			handler := Compress()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(code)
+			}))
+
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
+			req.Header.Set("Accept-Encoding", "gzip")
+			rr := httptest.NewRecorder()
+
+			handler.ServeHTTP(rr, req)
+
+			assert.Equal(t, code, rr.Code)
+			assert.Empty(t, rr.Body.Bytes())
+			assert.Empty(t, rr.Header().Get("Content-Encoding"))
+		})
+	}
+}
+
+func TestCompress_InformationalStatus(t *testing.T) {
+	server := httptest.NewServer(Compress()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Link", "</style.css>; rel=preload")
+		w.WriteHeader(http.StatusEarlyHints)
+		w.Write([]byte("test content"))
+	})))
+	defer server.Close()
+
+	var earlyHints []textproto.MIMEHeader
+	trace := &httptrace.ClientTrace{
+		Got1xxResponse: func(code int, header textproto.MIMEHeader) error {
+			earlyHints = append(earlyHints, header)
+			return nil
+		},
+	}
+	req, err := http.NewRequestWithContext(httptrace.WithClientTrace(context.Background(), trace), http.MethodGet, server.URL, nil)
+	require.NoError(t, err)
+	// Setting Accept-Encoding stops the transport decompressing the body itself.
+	req.Header.Set("Accept-Encoding", "gzip")
+	res, err := server.Client().Do(req)
+	require.NoError(t, err)
+	defer res.Body.Close()
+
+	require.Len(t, earlyHints, 1)
+	assert.Empty(t, earlyHints[0].Get("Content-Encoding"))
+	assert.Equal(t, http.StatusOK, res.StatusCode)
+	assert.Equal(t, "gzip", res.Header.Get("Content-Encoding"))
+	reader, err := gzip.NewReader(res.Body)
+	require.NoError(t, err)
+	defer reader.Close()
+
+	decompressed, err := io.ReadAll(reader)
+	require.NoError(t, err)
+	assert.Equal(t, "test content", string(decompressed))
 }
 
 func TestParseEncodings(t *testing.T) {

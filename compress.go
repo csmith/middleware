@@ -52,24 +52,13 @@ func Compress(opts ...CompressOption) func(http.Handler) http.Handler {
 			}
 
 			encs := parseEncodings(r.Header.Values("Accept-Encoding"))
-			if encs["gzip"] > 0 || encs["*"] > 0 {
-				writer, err := gzip.NewWriterLevel(w, config.gzipLevel)
-				if err != nil {
-					// Bad gzip level, just serve unencoded response
-					next.ServeHTTP(w, r)
-					return
-				}
-
-				defer writer.Close()
-				next.ServeHTTP(&gzipWrapper{
-					ResponseWriter: w,
-					w:              writer,
-				}, r)
-			} else {
-				next.ServeHTTP(&gzipWrapper{
-					ResponseWriter: w,
-				}, r)
+			wrapper := &gzipWrapper{
+				ResponseWriter: w,
+				acceptsGzip:    encs["gzip"] > 0 || encs["*"] > 0,
+				level:          config.gzipLevel,
 			}
+			defer wrapper.close()
+			next.ServeHTTP(wrapper, r)
 		})
 	}
 }
@@ -94,18 +83,38 @@ func parseEncodings(encoding []string) map[string]float64 {
 
 type gzipWrapper struct {
 	http.ResponseWriter
-	w       *gzip.Writer
-	headers bool
+	acceptsGzip bool
+	level       int
+	w           *gzip.Writer
+	headers     bool
 }
 
 func (g *gzipWrapper) WriteHeader(code int) {
+	if code < http.StatusOK {
+		g.ResponseWriter.WriteHeader(code)
+		return
+	}
+
 	g.headers = true
-	g.ResponseWriter.Header().Add("Vary", "Accept-Encoding")
-	if g.w != nil {
-		g.ResponseWriter.Header().Set("Content-Encoding", "gzip")
-		g.ResponseWriter.Header().Del("Content-Length")
+	header := g.ResponseWriter.Header()
+	header.Add("Vary", "Accept-Encoding")
+	if g.acceptsGzip &&
+		code != http.StatusNoContent && code != http.StatusNotModified &&
+		header.Get("Content-Encoding") == "" {
+		// An invalid level leaves w nil, so the response is served uncompressed.
+		g.w, _ = gzip.NewWriterLevel(g.ResponseWriter, g.level)
+		if g.w != nil {
+			header.Set("Content-Encoding", "gzip")
+			header.Del("Content-Length")
+		}
 	}
 	g.ResponseWriter.WriteHeader(code)
+}
+
+func (g *gzipWrapper) close() {
+	if g.w != nil {
+		_ = g.w.Close()
+	}
 }
 
 func (g *gzipWrapper) Write(b []byte) (int, error) {

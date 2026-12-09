@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -9,12 +10,16 @@ import (
 )
 
 func TestHeaders_SingleHeader(t *testing.T) {
-	handler := Headers(WithHeader("X-Custom", "test-value"))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("test content"))
-	}))
+	handler := Headers(WithHeader("X-Custom", "test-value"))(
+		http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+				w.Write([]byte("test content"))
+			},
+		),
+	)
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -33,7 +38,7 @@ func TestHeaders_MultipleHeaders(t *testing.T) {
 		w.Write([]byte("test content"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -51,7 +56,7 @@ func TestHeaders_SameKeyMultipleValues(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -63,12 +68,14 @@ func TestHeaders_SameKeyMultipleValues(t *testing.T) {
 }
 
 func TestHeaders_AppliedLate(t *testing.T) {
-	handler := Headers(WithHeader("X-Custom", "middleware-value"))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := Headers(
+		WithHeader("X-Custom", "middleware-value"),
+	)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Custom", "handler-value")
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -80,11 +87,15 @@ func TestHeaders_AppliedLate(t *testing.T) {
 }
 
 func TestHeaders_WriteWithoutWriteHeader(t *testing.T) {
-	handler := Headers(WithHeader("X-Custom", "test-value"))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("test content"))
-	}))
+	handler := Headers(WithHeader("X-Custom", "test-value"))(
+		http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				w.Write([]byte("test content"))
+			},
+		),
+	)
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)

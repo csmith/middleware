@@ -99,7 +99,8 @@ func (g *gzipWrapper) WriteHeader(code int) {
 	header := g.ResponseWriter.Header()
 	header.Add("Vary", "Accept-Encoding")
 	if g.acceptsGzip &&
-		code != http.StatusNoContent && code != http.StatusNotModified &&
+		code != http.StatusNoContent &&
+		code != http.StatusNotModified &&
 		header.Get("Content-Encoding") == "" {
 		// An invalid level leaves w nil, so the response is served uncompressed.
 		g.w, _ = gzip.NewWriterLevel(g.ResponseWriter, g.level)

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -145,15 +146,14 @@ func TestRealAddress(t *testing.T) {
 				actualAddr = r.RemoteAddr
 			}))
 
-			req := httptest.NewRequest("GET", "/", nil)
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 			req.RemoteAddr = tt.remoteAddr
 
 			for _, header := range tt.headers {
 				req.Header.Add("X-Forwarded-For", header)
 			}
 
-			rr := httptest.NewRecorder()
-			handler.ServeHTTP(rr, req)
+			handler.ServeHTTP(httptest.NewRecorder(), req)
 
 			assert.Equal(t, tt.expectedAddr, actualAddr)
 		})

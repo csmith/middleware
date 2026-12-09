@@ -17,7 +17,7 @@ func TestErrorHandler_NoErrorHandlerRegistered(t *testing.T) {
 
 	handler := ErrorHandler()(nextHandler)
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -72,9 +72,10 @@ func TestErrorHandler_WithCustomErrorHandlers(t *testing.T) {
 
 			handler := ErrorHandler(
 				WithErrorHandler(http.StatusNotFound, notFoundHandler),
-				WithErrorHandler(http.StatusInternalServerError, serverErrorHandler))(nextHandler)
+				WithErrorHandler(http.StatusInternalServerError, serverErrorHandler),
+			)(nextHandler)
 
-			req := httptest.NewRequest("GET", "/test", nil)
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 			rr := httptest.NewRecorder()
 
 			handler.ServeHTTP(rr, req)
@@ -101,7 +102,7 @@ func TestErrorHandler_HeadersClearedByDefault(t *testing.T) {
 
 	handler := ErrorHandler(WithErrorHandler(http.StatusNotFound, errorHandler))(nextHandler)
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -109,8 +110,8 @@ func TestErrorHandler_HeadersClearedByDefault(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rr.Code)
 	assert.Equal(t, "custom 404", rr.Body.String())
 	assert.Equal(t, "error-page", rr.Header().Get("X-Custom-Error"))
-	assert.Equal(t, "", rr.Header().Get("X-Original-Header"))
-	assert.Equal(t, "", rr.Header().Get("Content-Type"))
+	assert.Empty(t, rr.Header().Get("X-Original-Header"))
+	assert.Empty(t, rr.Header().Get("Content-Type"))
 }
 
 func TestErrorHandler_WriteWithoutHeaders(t *testing.T) {
@@ -119,7 +120,7 @@ func TestErrorHandler_WriteWithoutHeaders(t *testing.T) {
 		w.Write([]byte("success content"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -136,7 +137,7 @@ func TestErrorHandler_MultipleWrites(t *testing.T) {
 		w.Write([]byte("world"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -162,9 +163,10 @@ func TestErrorHandler_HeadersNotClearedWhenDisabled(t *testing.T) {
 
 	handler := ErrorHandler(
 		WithErrorHandler(http.StatusNotFound, errorHandler),
-		WithClearHeadersOnError(false))(nextHandler)
+		WithClearHeadersOnError(false),
+	)(nextHandler)
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)

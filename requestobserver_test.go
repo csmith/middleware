@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type unwrappableResponseWriter interface {
@@ -31,7 +33,7 @@ func TestObserveRequests_WithoutObserverIsNoop(t *testing.T) {
 	}))
 
 	rr := httptest.NewRecorder()
-	handler.ServeHTTP(rr, httptest.NewRequest("GET", "/test", nil))
+	handler.ServeHTTP(rr, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil))
 
 	assert.Same(t, rr, received)
 }
@@ -46,7 +48,7 @@ func TestObserveRequests_ExplicitStatus(t *testing.T) {
 		w.Write([]byte("created"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -67,7 +69,7 @@ func TestObserveRequests_DefaultStatusOnWrite(t *testing.T) {
 		w.Write([]byte("implicit"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -87,10 +89,8 @@ func TestObserveRequests_DefaultStatusOnEmptyHandler(t *testing.T) {
 		// Writes nothing at all
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
-	rr := httptest.NewRecorder()
-
-	handler.ServeHTTP(rr, req)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
+	handler.ServeHTTP(httptest.NewRecorder(), req)
 
 	assert.Len(t, results, 1)
 	assert.Equal(t, http.StatusOK, results[0].StatusCode)
@@ -109,10 +109,8 @@ func TestObserveRequests_FirstFinalStatusCaptured(t *testing.T) {
 		w.Write([]byte("body"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
-	rr := httptest.NewRecorder()
-
-	handler.ServeHTTP(rr, req)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
+	handler.ServeHTTP(httptest.NewRecorder(), req)
 
 	assert.Len(t, results, 1)
 	assert.Equal(t, http.StatusAccepted, results[0].StatusCode)
@@ -122,14 +120,12 @@ func TestObserveRequests_InformationalThenFinalStatus(t *testing.T) {
 	var result RequestResult
 	writer := newInformationalWriter()
 
-	handler := observeRequests(func(r *http.Request, res RequestResult) {
+	observeRequests(func(r *http.Request, res RequestResult) {
 		result = res
 	})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusEarlyHints)
 		w.WriteHeader(http.StatusNoContent)
-	}))
-
-	handler.ServeHTTP(writer, httptest.NewRequest("GET", "/test", nil))
+	})).ServeHTTP(writer, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil))
 
 	assert.Equal(t, []int{http.StatusEarlyHints, http.StatusNoContent}, writer.statuses)
 	assert.Equal(t, http.StatusNoContent, result.StatusCode)
@@ -139,14 +135,12 @@ func TestObserveRequests_InformationalThenWrite(t *testing.T) {
 	var result RequestResult
 	writer := newInformationalWriter()
 
-	handler := observeRequests(func(r *http.Request, res RequestResult) {
+	observeRequests(func(r *http.Request, res RequestResult) {
 		result = res
 	})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusEarlyHints)
 		w.Write([]byte("body"))
-	}))
-
-	handler.ServeHTTP(writer, httptest.NewRequest("GET", "/test", nil))
+	})).ServeHTTP(writer, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil))
 
 	assert.Equal(t, []int{http.StatusEarlyHints, http.StatusOK}, writer.statuses)
 	assert.Equal(t, http.StatusOK, result.StatusCode)
@@ -165,7 +159,7 @@ func TestObserveRequests_InformationalThenPanicHasNoFinalStatus(t *testing.T) {
 	}))
 
 	assert.PanicsWithValue(t, "boom", func() {
-		handler.ServeHTTP(writer, httptest.NewRequest("GET", "/test", nil))
+		handler.ServeHTTP(writer, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil))
 	})
 
 	assert.Equal(t, []int{http.StatusEarlyHints}, writer.statuses)
@@ -176,13 +170,11 @@ func TestObserveRequests_SwitchingProtocolsIsFinal(t *testing.T) {
 	var result RequestResult
 	writer := newInformationalWriter()
 
-	handler := observeRequests(func(r *http.Request, res RequestResult) {
+	observeRequests(func(r *http.Request, res RequestResult) {
 		result = res
 	})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusSwitchingProtocols)
-	}))
-
-	handler.ServeHTTP(writer, httptest.NewRequest("GET", "/test", nil))
+	})).ServeHTTP(writer, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil))
 
 	assert.Equal(t, http.StatusSwitchingProtocols, result.StatusCode)
 }
@@ -197,7 +189,7 @@ func TestObserveRequests_MultipleWritesAccumulate(t *testing.T) {
 		w.Write([]byte("world"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -215,17 +207,13 @@ func TestObserveRequests_ShortAndErroringWrites(t *testing.T) {
 	underlying := httptest.NewRecorder()
 	limited := &limitedWriter{ResponseWriter: underlying, remaining: 4}
 
-	handler := observeRequests(func(r *http.Request, res RequestResult) {
+	observeRequests(func(r *http.Request, res RequestResult) {
 		results = append(results, res)
 	})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, handlerErr = w.Write([]byte("0123456789"))
-	}))
+	})).ServeHTTP(limited, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil))
 
-	req := httptest.NewRequest("GET", "/test", nil)
-
-	handler.ServeHTTP(limited, req)
-
-	assert.True(t, errors.Is(handlerErr, io.ErrShortWrite))
+	require.ErrorIs(t, handlerErr, io.ErrShortWrite)
 	assert.Equal(t, "0123", underlying.Body.String())
 	assert.Len(t, results, 1)
 	assert.Equal(t, int64(4), results[0].BytesWritten)
@@ -240,7 +228,7 @@ func TestObserveRequests_ErroredWriteCountsNothing(t *testing.T) {
 		w.Write([]byte("unwritten"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(&failingWriter{ResponseWriter: rr}, req)
@@ -248,7 +236,7 @@ func TestObserveRequests_ErroredWriteCountsNothing(t *testing.T) {
 	assert.Len(t, results, 1)
 	assert.Equal(t, http.StatusOK, results[0].StatusCode)
 	assert.Equal(t, int64(0), results[0].BytesWritten)
-	assert.Equal(t, "", rr.Body.String())
+	assert.Empty(t, rr.Body.String())
 }
 
 func TestObserveRequests_PanicBeforeResponse(t *testing.T) {
@@ -260,7 +248,7 @@ func TestObserveRequests_PanicBeforeResponse(t *testing.T) {
 		panic("boom")
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	assert.PanicsWithValue(t, "boom", func() {
@@ -283,7 +271,7 @@ func TestObserveRequests_PanicAfterResponseCommitted(t *testing.T) {
 		panic("boom")
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	assert.PanicsWithValue(t, "boom", func() {
@@ -305,7 +293,7 @@ func TestObserveRequests_RecoveredPanicReportsRecoveryStatus(t *testing.T) {
 		panic("boom")
 	})))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	// Recover swallows the panic, so nothing propagates to us.
@@ -326,10 +314,8 @@ func TestObserveRequests_ObserverInvokedExactlyOnce(t *testing.T) {
 		w.Write([]byte("hello"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
-	rr := httptest.NewRecorder()
-
-	handler.ServeHTTP(rr, req)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
+	handler.ServeHTTP(httptest.NewRecorder(), req)
 
 	assert.Equal(t, 1, calls)
 }
@@ -343,7 +329,7 @@ func TestObserveRequests_ObserverInvokedExactlyOnceOnPanic(t *testing.T) {
 		panic("boom")
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	assert.PanicsWithValue(t, "boom", func() {
@@ -364,10 +350,8 @@ func TestObserveRequests_RequestIdentity(t *testing.T) {
 		w.Write([]byte("ok"))
 	}))
 
-	req := httptest.NewRequest("POST", "/test?foo=bar", nil)
-	rr := httptest.NewRecorder()
-
-	handler.ServeHTTP(rr, req)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/test?foo=bar", nil)
+	handler.ServeHTTP(httptest.NewRecorder(), req)
 
 	assert.Same(t, req, handlerRequest)
 	assert.Same(t, req, observedRequest)
@@ -382,10 +366,8 @@ func TestObserveRequests_DurationRecorded(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
-	rr := httptest.NewRecorder()
-
-	handler.ServeHTTP(rr, req)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
+	handler.ServeHTTP(httptest.NewRecorder(), req)
 
 	assert.Len(t, results, 1)
 	assert.GreaterOrEqual(t, results[0].Duration, 15*time.Millisecond)
@@ -399,7 +381,7 @@ func TestObserveRequests_Unwrap(t *testing.T) {
 		}),
 	)
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -418,7 +400,7 @@ func TestObserveRequests_FlushForwarded(t *testing.T) {
 		}),
 	)
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -437,7 +419,7 @@ func TestObserveRequests_FlushCommitsStatus(t *testing.T) {
 		panic("boom")
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	assert.PanicsWithValue(t, "boom", func() {
@@ -455,7 +437,7 @@ func TestObserveRequests_DoesNotExposeUnsupportedFlusher(t *testing.T) {
 		}),
 	)
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(&nonFlushingWriter{ResponseWriter: rr}, req)

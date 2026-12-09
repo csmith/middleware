@@ -19,7 +19,7 @@ func TestCompress_NoAcceptEncoding(t *testing.T) {
 		w.Write([]byte("test content"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -33,7 +33,7 @@ func TestCompress_GzipAccepted(t *testing.T) {
 		w.Write([]byte("test content"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	req.Header.Set("Accept-Encoding", "gzip")
 	rr := httptest.NewRecorder()
 
@@ -53,7 +53,7 @@ func TestCompress_WildcardAccepted(t *testing.T) {
 		w.Write([]byte("test content"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	req.Header.Set("Accept-Encoding", "*")
 	rr := httptest.NewRecorder()
 
@@ -73,7 +73,7 @@ func TestCompress_NoGzipOrWildcard(t *testing.T) {
 		w.Write([]byte("test content"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	req.Header.Set("Accept-Encoding", "deflate, br")
 	rr := httptest.NewRecorder()
 
@@ -87,7 +87,7 @@ func TestCompress_InvalidGzipLevel(t *testing.T) {
 		w.Write([]byte("test content"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	req.Header.Set("Accept-Encoding", "gzip")
 	rr := httptest.NewRecorder()
 
@@ -101,7 +101,7 @@ func TestCompress_ValidGzipLevel(t *testing.T) {
 		w.Write([]byte("test content"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	req.Header.Set("Accept-Encoding", "gzip")
 	rr := httptest.NewRecorder()
 
@@ -117,15 +117,15 @@ func TestCompress_ValidGzipLevel(t *testing.T) {
 }
 
 func TestCompress_WithCompressionCheck_AllowsCompression(t *testing.T) {
-	compressionCheck := func(r *http.Request) bool {
-		return r.URL.Path == "/compress"
-	}
-
-	handler := Compress(WithCompressionCheck(compressionCheck))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := Compress(
+		WithCompressionCheck(func(r *http.Request) bool {
+			return r.URL.Path == "/compress"
+		}),
+	)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("test content"))
 	}))
 
-	req := httptest.NewRequest("GET", "/compress", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/compress", nil)
 	req.Header.Set("Accept-Encoding", "gzip")
 	rr := httptest.NewRecorder()
 
@@ -142,15 +142,15 @@ func TestCompress_WithCompressionCheck_AllowsCompression(t *testing.T) {
 }
 
 func TestCompress_WithCompressionCheck_DeniesCompression(t *testing.T) {
-	compressionCheck := func(r *http.Request) bool {
-		return r.URL.Path == "/compress"
-	}
-
-	handler := Compress(WithCompressionCheck(compressionCheck))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := Compress(
+		WithCompressionCheck(func(r *http.Request) bool {
+			return r.URL.Path == "/compress"
+		}),
+	)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("test content"))
 	}))
 
-	req := httptest.NewRequest("GET", "/dontcompress", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/dontcompress", nil)
 	req.Header.Set("Accept-Encoding", "gzip")
 	rr := httptest.NewRecorder()
 
@@ -166,7 +166,7 @@ func TestCompress_WithCompressionCheck_NilCheck(t *testing.T) {
 		w.Write([]byte("test content"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	req.Header.Set("Accept-Encoding", "gzip")
 	rr := httptest.NewRecorder()
 
@@ -247,7 +247,12 @@ func TestCompress_InformationalStatus(t *testing.T) {
 			return nil
 		},
 	}
-	req, err := http.NewRequestWithContext(httptrace.WithClientTrace(context.Background(), trace), http.MethodGet, server.URL, nil)
+	req, err := http.NewRequestWithContext(
+		httptrace.WithClientTrace(context.Background(), trace),
+		http.MethodGet,
+		server.URL,
+		nil,
+	)
 	require.NoError(t, err)
 	// Setting Accept-Encoding stops the transport decompressing the body itself.
 	req.Header.Set("Accept-Encoding", "gzip")

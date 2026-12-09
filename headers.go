@@ -29,10 +29,13 @@ func Headers(opts ...HeadersOption) func(http.Handler) http.Handler {
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(&headersWrapper{
-				ResponseWriter: w,
-				conf:           conf,
-			}, r)
+			next.ServeHTTP(
+				&headersWrapper{
+					ResponseWriter: w,
+					conf:           conf,
+				},
+				r,
+			)
 		})
 	}
 }

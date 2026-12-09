@@ -19,7 +19,7 @@ func TestRecover_NormalExecution(t *testing.T) {
 
 	handler := Recover()(nextHandler)
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -35,7 +35,7 @@ func TestRecover_Panic(t *testing.T) {
 
 	handler := Recover()(nextHandler)
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -59,7 +59,7 @@ func TestRecover_CustomLogger(t *testing.T) {
 
 	handler := Recover(WithPanicLogger(customLogger))(nextHandler)
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)

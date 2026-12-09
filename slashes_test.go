@@ -14,7 +14,7 @@ func TestStripTrailingSlashes_WithTrailingSlash(t *testing.T) {
 		w.Write([]byte(r.URL.Path))
 	}))
 
-	req := httptest.NewRequest("GET", "/test/path/", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test/path/", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -27,7 +27,7 @@ func TestStripTrailingSlashes_WithoutTrailingSlash(t *testing.T) {
 		w.Write([]byte(r.URL.Path))
 	}))
 
-	req := httptest.NewRequest("GET", "/test/path", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test/path", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -40,7 +40,7 @@ func TestStripTrailingSlashes_RootPath(t *testing.T) {
 		w.Write([]byte(r.URL.Path))
 	}))
 
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -53,7 +53,7 @@ func TestStripTrailingSlashes_QueryParams(t *testing.T) {
 		w.Write([]byte(r.URL.Path + "?" + r.URL.RawQuery))
 	}))
 
-	req := httptest.NewRequest("GET", "/test/path/?foo=bar&baz=qux", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test/path/?foo=bar&baz=qux", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -66,7 +66,7 @@ func TestRedirectTrailingSlashes_WithoutTrailingSlash(t *testing.T) {
 		w.Write([]byte("test content"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test/path", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test/path", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -80,7 +80,7 @@ func TestRedirectTrailingSlashes_ithTrailingSlash(t *testing.T) {
 		w.Write([]byte(r.URL.Path))
 	}))
 
-	req := httptest.NewRequest("GET", "/test/path/", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test/path/", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -94,7 +94,7 @@ func TestRedirectTrailingSlashes_RootPath(t *testing.T) {
 		w.Write([]byte(r.URL.Path))
 	}))
 
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -108,7 +108,7 @@ func TestRedirectTrailingSlashes_QueryParams(t *testing.T) {
 		w.Write([]byte("test content"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test/path?foo=bar&baz=qux", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test/path?foo=bar&baz=qux", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -122,7 +122,7 @@ func TestRedirectTrailingSlashes_DefaultRedirectCode(t *testing.T) {
 		w.Write([]byte("test content"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -132,11 +132,13 @@ func TestRedirectTrailingSlashes_DefaultRedirectCode(t *testing.T) {
 }
 
 func TestRedirectTrailingSlashes_CustomRedirectCode(t *testing.T) {
-	handler := RedirectTrailingSlashes(WithRedirectCode(http.StatusMovedPermanently))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := RedirectTrailingSlashes(
+		WithRedirectCode(http.StatusMovedPermanently),
+	)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("test content"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -161,7 +163,12 @@ func TestRedirectTrailingSlashes_LeadingSlashes(t *testing.T) {
 		t.Run(tt.target, func(t *testing.T) {
 			handler := RedirectTrailingSlashes()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 
-			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "http://example.com"+tt.target, nil)
+			req := httptest.NewRequestWithContext(
+				context.Background(),
+				http.MethodGet,
+				"http://example.com"+tt.target,
+				nil,
+			)
 			rr := httptest.NewRecorder()
 
 			handler.ServeHTTP(rr, req)

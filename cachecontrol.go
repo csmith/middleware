@@ -58,12 +58,13 @@ func CacheControl(opts ...CacheControlOption) func(http.Handler) http.Handler {
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			wrapped := &cacheControlWrapper{
-				ResponseWriter: w,
-				conf:           config,
-			}
-
-			next.ServeHTTP(wrapped, r)
+			next.ServeHTTP(
+				&cacheControlWrapper{
+					ResponseWriter: w,
+					conf:           config,
+				},
+				r,
+			)
 		})
 	}
 }
@@ -100,7 +101,7 @@ func (c *cacheControlWrapper) WriteHeader(code int) {
 
 	// If not try the main type ("audio", "image", etc)
 	mainType, _, _ := strings.Cut(contentType, "/")
-	if t, ok := c.conf.cacheTimes[fmt.Sprintf("%s/*", mainType)]; ok {
+	if t, ok := c.conf.cacheTimes[mainType+"/*"]; ok {
 		c.ResponseWriter.Header().Set("Cache-Control", fmt.Sprintf("max-age=%d", int(t.Seconds())))
 		c.ResponseWriter.WriteHeader(code)
 		return

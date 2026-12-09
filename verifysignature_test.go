@@ -51,25 +51,138 @@ func TestVerifySignature(t *testing.T) {
 		expectedStatus int
 		expectedBody   string
 	}{
-		{"Valid signature without prefix", "X-Signature", []VerifySignatureOption{WithSignatureHeader("X-Signature"), WithSignatureSecret("secret")}, sha256Body, sha256Sig, http.StatusOK, string(sha256Body)},
-		{"Valid signature with prefix", "X-Hub-Signature-256", []VerifySignatureOption{WithSignatureHeader("X-Hub-Signature-256"), WithSignatureSecret("secret")}, sha256Body, "sha256=" + sha256Sig, http.StatusOK, string(sha256Body)},
-		{"Valid signature with uppercase prefix", "X-Sig", []VerifySignatureOption{WithSignatureHeader("X-Sig"), WithSignatureSecret("secret")}, sha256Body, "SHA256=" + sha256Sig, http.StatusOK, string(sha256Body)},
-		{"Missing header", "X-Signature", []VerifySignatureOption{WithSignatureHeader("X-Signature"), WithSignatureSecret("secret")}, sha256Body, "", http.StatusForbidden, "Missing signature\n"},
-		{"Invalid signature", "X-Signature", []VerifySignatureOption{WithSignatureHeader("X-Signature"), WithSignatureSecret("secret")}, sha256Body, "badsig", http.StatusForbidden, "Invalid signature\n"},
-		{"Signature for wrong body", "X-Signature", []VerifySignatureOption{WithSignatureHeader("X-Signature"), WithSignatureSecret("secret")}, sha256Body, wrongBodySig, http.StatusForbidden, "Invalid signature\n"},
-		{"Wrong secret", "X-Signature", []VerifySignatureOption{WithSignatureHeader("X-Signature"), WithSignatureSecret("wrongsecret")}, sha256Body, sha256Sig, http.StatusForbidden, "Invalid signature\n"},
-		{"Wrong prefix", "X-Signature", []VerifySignatureOption{WithSignatureHeader("X-Signature"), WithSignatureSecret("secret")}, sha256Body, "sha1=" + sha256Sig, http.StatusForbidden, "Invalid signature\n"},
-		{"SHA1 algorithm with prefix", "X-Hub-Signature", []VerifySignatureOption{WithSignatureHeader("X-Hub-Signature"), WithSignatureAlgorithm(SHA1), WithSignatureSecret("key")}, sha1Body, "sha1=" + sha1Sig, http.StatusOK, string(sha1Body)},
-		{"SHA1 algorithm without prefix", "X-Hub-Signature", []VerifySignatureOption{WithSignatureHeader("X-Hub-Signature"), WithSignatureAlgorithm(SHA1), WithSignatureSecret("key")}, sha1Body, sha1Sig, http.StatusOK, string(sha1Body)},
-		{"SHA512 algorithm", "X-Signature", []VerifySignatureOption{WithSignatureHeader("X-Signature"), WithSignatureAlgorithm(SHA512), WithSignatureSecret("pass")}, sha512Body, sha512Sig, http.StatusOK, string(sha512Body)},
-		{"Empty body", "X-Sig", []VerifySignatureOption{WithSignatureHeader("X-Sig"), WithSignatureSecret("secret")}, []byte{}, hmacHex(sha256.New, "secret", []byte{}), http.StatusOK, ""},
+		{
+			"Valid signature without prefix",
+			"X-Signature",
+			[]VerifySignatureOption{WithSignatureHeader("X-Signature"), WithSignatureSecret("secret")},
+			sha256Body,
+			sha256Sig,
+			http.StatusOK,
+			string(sha256Body),
+		},
+		{
+			"Valid signature with prefix",
+			"X-Hub-Signature-256",
+			[]VerifySignatureOption{WithSignatureHeader("X-Hub-Signature-256"), WithSignatureSecret("secret")},
+			sha256Body,
+			"sha256=" + sha256Sig,
+			http.StatusOK,
+			string(sha256Body),
+		},
+		{
+			"Valid signature with uppercase prefix",
+			"X-Sig",
+			[]VerifySignatureOption{WithSignatureHeader("X-Sig"), WithSignatureSecret("secret")},
+			sha256Body,
+			"SHA256=" + sha256Sig,
+			http.StatusOK,
+			string(sha256Body),
+		},
+		{
+			"Missing header",
+			"X-Signature",
+			[]VerifySignatureOption{WithSignatureHeader("X-Signature"), WithSignatureSecret("secret")},
+			sha256Body,
+			"",
+			http.StatusForbidden,
+			"Missing signature\n",
+		},
+		{
+			"Invalid signature",
+			"X-Signature",
+			[]VerifySignatureOption{WithSignatureHeader("X-Signature"), WithSignatureSecret("secret")},
+			sha256Body,
+			"badsig",
+			http.StatusForbidden,
+			"Invalid signature\n",
+		},
+		{
+			"Signature for wrong body",
+			"X-Signature",
+			[]VerifySignatureOption{WithSignatureHeader("X-Signature"), WithSignatureSecret("secret")},
+			sha256Body,
+			wrongBodySig,
+			http.StatusForbidden,
+			"Invalid signature\n",
+		},
+		{
+			"Wrong secret",
+			"X-Signature",
+			[]VerifySignatureOption{WithSignatureHeader("X-Signature"), WithSignatureSecret("wrongsecret")},
+			sha256Body,
+			sha256Sig,
+			http.StatusForbidden,
+			"Invalid signature\n",
+		},
+		{
+			"Wrong prefix",
+			"X-Signature",
+			[]VerifySignatureOption{WithSignatureHeader("X-Signature"), WithSignatureSecret("secret")},
+			sha256Body,
+			"sha1=" + sha256Sig,
+			http.StatusForbidden,
+			"Invalid signature\n",
+		},
+		{
+			"SHA1 algorithm with prefix",
+			"X-Hub-Signature",
+			[]VerifySignatureOption{
+				WithSignatureHeader("X-Hub-Signature"),
+				WithSignatureAlgorithm(SHA1),
+				WithSignatureSecret("key"),
+			},
+			sha1Body,
+			"sha1=" + sha1Sig,
+			http.StatusOK,
+			string(sha1Body),
+		},
+		{
+			"SHA1 algorithm without prefix",
+			"X-Hub-Signature",
+			[]VerifySignatureOption{
+				WithSignatureHeader("X-Hub-Signature"),
+				WithSignatureAlgorithm(SHA1),
+				WithSignatureSecret("key"),
+			},
+			sha1Body,
+			sha1Sig,
+			http.StatusOK,
+			string(sha1Body),
+		},
+		{
+			"SHA512 algorithm",
+			"X-Signature",
+			[]VerifySignatureOption{
+				WithSignatureHeader("X-Signature"),
+				WithSignatureAlgorithm(SHA512),
+				WithSignatureSecret("pass"),
+			},
+			sha512Body,
+			sha512Sig,
+			http.StatusOK,
+			string(sha512Body),
+		},
+		{
+			"Empty body",
+			"X-Sig",
+			[]VerifySignatureOption{WithSignatureHeader("X-Sig"), WithSignatureSecret("secret")},
+			[]byte{},
+			hmacHex(sha256.New, "secret", []byte{}),
+			http.StatusOK,
+			"",
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			handler := VerifySignature(tt.opts...)(innerHandler)
 
-			req := httptest.NewRequest(http.MethodPost, "/webhook", bytes.NewReader(tt.body))
+			req := httptest.NewRequestWithContext(
+				context.Background(),
+				http.MethodPost,
+				"/webhook",
+				bytes.NewReader(tt.body),
+			)
 			if tt.headerValue != "" {
 				req.Header.Set(tt.headerName, tt.headerValue)
 			}

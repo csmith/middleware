@@ -27,17 +27,18 @@ func TestTextLog_CommonFormat(t *testing.T) {
 
 	testTime := time.Date(2000, 10, 10, 13, 55, 36, 0, time.FixedZone("PDT", -7*3600))
 
-	handler := TextLog(WithTextLogSink(sink), withTestClock(testTime))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := TextLog(
+		WithTextLogSink(sink),
+		withTestClock(testTime),
+	)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("test response"))
 	}))
 
-	req := httptest.NewRequest("GET", "/apache_pb.gif", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/apache_pb.gif", nil)
 	req.RemoteAddr = "127.0.0.1:8080"
 	req.Proto = "HTTP/1.0"
-	rr := httptest.NewRecorder()
-
-	handler.ServeHTTP(rr, req)
+	handler.ServeHTTP(httptest.NewRecorder(), req)
 
 	expected := `127.0.0.1 - - [10/Oct/2000:13:55:36 -0700] "GET /apache_pb.gif HTTP/1.0" 200 13`
 	assert.Equal(t, expected, logOutput)
@@ -51,21 +52,24 @@ func TestTextLog_CombinedFormat(t *testing.T) {
 
 	testTime := time.Date(2000, 10, 10, 13, 55, 36, 0, time.FixedZone("PDT", -7*3600))
 
-	handler := TextLog(WithTextLogSink(sink), WithTextLogFormat(TextLogFormatCombined), withTestClock(testTime))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := TextLog(
+		WithTextLogSink(sink),
+		WithTextLogFormat(TextLogFormatCombined),
+		withTestClock(testTime),
+	)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("Hello World!"))
 	}))
 
-	req := httptest.NewRequest("GET", "/apache_pb.gif", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/apache_pb.gif", nil)
 	req.RemoteAddr = "127.0.0.1:8080"
 	req.Proto = "HTTP/1.0"
 	req.Header.Set("Referer", "http://www.example.com/start.html")
 	req.Header.Set("User-Agent", "Mozilla/4.08 [en] (Win98; I ;Nav)")
-	rr := httptest.NewRecorder()
+	handler.ServeHTTP(httptest.NewRecorder(), req)
 
-	handler.ServeHTTP(rr, req)
-
-	expected := `127.0.0.1 - - [10/Oct/2000:13:55:36 -0700] "GET /apache_pb.gif HTTP/1.0" 200 12 "http://www.example.com/start.html" "Mozilla/4.08 [en] (Win98; I ;Nav)"`
+	expected := `127.0.0.1 - - [10/Oct/2000:13:55:36 -0700] "GET /apache_pb.gif HTTP/1.0" 200 12 ` +
+		`"http://www.example.com/start.html" "Mozilla/4.08 [en] (Win98; I ;Nav)"`
 	assert.Equal(t, expected, logOutput)
 }
 
@@ -77,20 +81,23 @@ func TestTextLog_EscapingSpecialCharacters(t *testing.T) {
 
 	testTime := time.Date(2000, 10, 10, 13, 55, 36, 0, time.FixedZone("PDT", -7*3600))
 
-	handler := TextLog(WithTextLogSink(sink), WithTextLogFormat(TextLogFormatCombined), withTestClock(testTime))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := TextLog(
+		WithTextLogSink(sink),
+		WithTextLogFormat(TextLogFormatCombined),
+		withTestClock(testTime),
+	)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	req.RemoteAddr = "127.0.0.1:8080"
 	req.Proto = "HTTP/1.1"
 	req.Header.Set("Referer", "http://evil.com\"\n<script>")
 	req.Header.Set("User-Agent", "BadBot\t\r")
-	rr := httptest.NewRecorder()
+	handler.ServeHTTP(httptest.NewRecorder(), req)
 
-	handler.ServeHTTP(rr, req)
-
-	expected := `127.0.0.1 - - [10/Oct/2000:13:55:36 -0700] "GET /test HTTP/1.1" 200 0 "http://evil.com\"\n<script>" "BadBot\t\r"`
+	expected := `127.0.0.1 - - [10/Oct/2000:13:55:36 -0700] "GET /test HTTP/1.1" 200 0 ` +
+		`"http://evil.com\"\n<script>" "BadBot\t\r"`
 	assert.Equal(t, expected, logOutput)
 }
 
@@ -127,12 +134,15 @@ func TestTextLog_WriteWithoutHeaders(t *testing.T) {
 
 	testTime := time.Date(2000, 10, 10, 13, 55, 36, 0, time.FixedZone("PDT", -7*3600))
 
-	handler := TextLog(WithTextLogSink(sink), withTestClock(testTime))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := TextLog(
+		WithTextLogSink(sink),
+		withTestClock(testTime),
+	)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Only call Write, not WriteHeader - should default to 200
 		w.Write([]byte("test content"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	req.RemoteAddr = "127.0.0.1:8080"
 	req.Proto = "HTTP/1.1"
 	rr := httptest.NewRecorder()
@@ -153,13 +163,16 @@ func TestTextLog_MultipleWrites(t *testing.T) {
 
 	testTime := time.Date(2000, 10, 10, 13, 55, 36, 0, time.FixedZone("PDT", -7*3600))
 
-	handler := TextLog(WithTextLogSink(sink), withTestClock(testTime))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := TextLog(
+		WithTextLogSink(sink),
+		withTestClock(testTime),
+	)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Multiple writes without explicit WriteHeader
 		w.Write([]byte("hello "))
 		w.Write([]byte("world"))
 	}))
 
-	req := httptest.NewRequest("GET", "/multiwrite", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/multiwrite", nil)
 	req.RemoteAddr = "127.0.0.1:8080"
 	req.Proto = "HTTP/1.1"
 	rr := httptest.NewRecorder()
@@ -179,7 +192,9 @@ func TestTextLog_DefaultSink(t *testing.T) {
 	os.Stdout = writer
 	defer func() { os.Stdout = stdout }()
 
-	handler := TextLog(withTestClock(time.Date(2000, 10, 10, 13, 55, 36, 0, time.UTC)))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	handler := TextLog(withTestClock(time.Date(2000, 10, 10, 13, 55, 36, 0, time.UTC)))(
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}),
+	)
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/?a=%25s%25d", nil)
 	req.RemoteAddr = "127.0.0.1:8080"

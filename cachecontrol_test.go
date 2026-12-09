@@ -18,7 +18,7 @@ func TestCacheControl_DefaultBehavior(t *testing.T) {
 		w.Write([]byte("test image"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test.png", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test.png", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -52,7 +52,7 @@ func TestCacheControl_SpecificContentType(t *testing.T) {
 				w.WriteHeader(http.StatusOK)
 			}))
 
-			req := httptest.NewRequest("GET", "/test", nil)
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 			rr := httptest.NewRecorder()
 
 			handler.ServeHTTP(rr, req)
@@ -68,7 +68,7 @@ func TestCacheControl_ContentTypeWithCharset(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	req := httptest.NewRequest("GET", "/test.json", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test.json", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -83,7 +83,7 @@ func TestCacheControl_FallbackToMainType(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	req := httptest.NewRequest("GET", "/test.webp", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test.webp", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -98,7 +98,7 @@ func TestCacheControl_NoMatchingType(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -111,7 +111,7 @@ func TestCacheControl_NoContentType(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -126,7 +126,7 @@ func TestCacheControl_ExistingCacheControlHeader(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	req := httptest.NewRequest("GET", "/test.png", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test.png", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -136,18 +136,16 @@ func TestCacheControl_ExistingCacheControlHeader(t *testing.T) {
 }
 
 func TestCacheControl_CustomCacheTimes(t *testing.T) {
-	customTimes := map[string]time.Duration{
+	handler := CacheControl(WithCacheTimes(map[string]time.Duration{
 		"application/json": time.Minute * 30,
 		"image":            time.Hour * 2,
 		"custom/type":      time.Second * 45,
-	}
-
-	handler := CacheControl(WithCacheTimes(customTimes))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	}))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	req := httptest.NewRequest("GET", "/test.json", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test.json", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -157,16 +155,14 @@ func TestCacheControl_CustomCacheTimes(t *testing.T) {
 }
 
 func TestCacheControl_CustomCacheTimesMainTypeFallback(t *testing.T) {
-	customTimes := map[string]time.Duration{
+	handler := CacheControl(WithCacheTimes(map[string]time.Duration{
 		"image/*": time.Hour * 2,
-	}
-
-	handler := CacheControl(WithCacheTimes(customTimes))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	}))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/webp")
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	req := httptest.NewRequest("GET", "/test.webp", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test.webp", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -181,7 +177,7 @@ func TestCacheControl_WriteMethod(t *testing.T) {
 		w.Write([]byte("test content")) // Test Write method
 	}))
 
-	req := httptest.NewRequest("GET", "/test.txt", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test.txt", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)
@@ -197,7 +193,7 @@ func TestCacheControl_MultipleWrites(t *testing.T) {
 		w.Write([]byte("second"))
 	}))
 
-	req := httptest.NewRequest("GET", "/test.txt", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test.txt", nil)
 	rr := httptest.NewRecorder()
 
 	handler.ServeHTTP(rr, req)

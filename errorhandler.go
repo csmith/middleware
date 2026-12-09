@@ -41,14 +41,15 @@ func ErrorHandler(opts ...ErrorHandlerOption) func(http.Handler) http.Handler {
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			wrapped := &errorHandlingWrapper{
-				ResponseWriter: w,
-				req:            r,
-				conf:           config,
-				drop:           false,
-			}
-
-			next.ServeHTTP(wrapped, r)
+			next.ServeHTTP(
+				&errorHandlingWrapper{
+					ResponseWriter: w,
+					req:            r,
+					conf:           config,
+					drop:           false,
+				},
+				r,
+			)
 		})
 	}
 }

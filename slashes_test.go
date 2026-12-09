@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -142,4 +143,31 @@ func TestRedirectTrailingSlashes_CustomRedirectCode(t *testing.T) {
 
 	assert.Equal(t, http.StatusMovedPermanently, rr.Code)
 	assert.Equal(t, "/test/", rr.Header().Get("Location"))
+}
+
+func TestRedirectTrailingSlashes_LeadingSlashes(t *testing.T) {
+	tests := []struct {
+		target   string
+		location string
+	}{
+		{"//evil.com", "/evil.com/"},
+		{"//evil.com/x", "/evil.com/x/"},
+		{"/%2Fevil.com", "/evil.com/"},
+		{"///evil.com?a=b", "/evil.com/?a=b"},
+		{"/%5Cevil.com", "/%5Cevil.com/"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.target, func(t *testing.T) {
+			handler := RedirectTrailingSlashes()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "http://example.com"+tt.target, nil)
+			rr := httptest.NewRecorder()
+
+			handler.ServeHTTP(rr, req)
+
+			assert.Equal(t, http.StatusPermanentRedirect, rr.Code)
+			assert.Equal(t, tt.location, rr.Header().Get("Location"))
+		})
+	}
 }

@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -47,8 +48,12 @@ func RedirectTrailingSlashes(opts ...RedirectTrailingSlashesOption) func(http.Ha
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/" && !strings.HasSuffix(r.URL.Path, "/") {
-				newURL := *r.URL
-				newURL.Path = r.URL.Path + "/"
+				// Only one leading slash, so the target can't be read as a
+				// protocol-relative URL pointing at another host.
+				newURL := url.URL{
+					Path:     "/" + strings.TrimLeft(r.URL.Path, "/") + "/",
+					RawQuery: r.URL.RawQuery,
+				}
 				http.Redirect(w, r, newURL.String(), config.redirectCode)
 				return
 			}

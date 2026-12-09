@@ -4,6 +4,8 @@
 
 ### Bug fixes
 
+- Fix RedirectTrailingSlashes redirecting to other hosts for paths
+  starting with `//`
 - Compress no longer corrupts empty responses or re-encodes responses that
   already have a Content-Encoding
 

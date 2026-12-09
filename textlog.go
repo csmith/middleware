@@ -47,7 +47,7 @@ func WithTextLogFormat(format TextLogFormat) TextLogOption {
 func TextLog(opts ...TextLogOption) func(http.Handler) http.Handler {
 	conf := &textLogConfig{
 		sink: func(s string) {
-			fmt.Printf(s)
+			fmt.Println(s)
 		},
 		format: TextLogFormatCommon,
 		clock:  time.Now,
@@ -64,7 +64,13 @@ func TextLog(opts ...TextLogOption) func(http.Handler) http.Handler {
 			}
 			start := conf.clock()
 			next.ServeHTTP(wrapped, r)
-			conf.sink(formatTextLog(conf.format, r, wrapped.status, wrapped.written, start))
+			status := wrapped.status
+			if status == 0 {
+				// The handler returned without writing anything, which net/http
+				// serves as an implicit 200.
+				status = http.StatusOK
+			}
+			conf.sink(formatTextLog(conf.format, r, status, wrapped.written, start))
 		})
 	}
 }

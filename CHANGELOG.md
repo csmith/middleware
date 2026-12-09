@@ -8,6 +8,8 @@
   is absent
 - Fix RedirectTrailingSlashes redirecting to other hosts for paths
   starting with `//`
+- TextLog's default output is now one line per request, and requests with no
+  response body are logged as 200 rather than 0
 - Recover now aborts responses that had already started, and passes
   `http.ErrAbortHandler` through
 - Response wrappers now apply their headers when flushed before writing,

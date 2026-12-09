@@ -1,12 +1,16 @@
 package middleware
 
 import (
+	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func withTestClock(t time.Time) TextLogOption {
@@ -166,4 +170,27 @@ func TestTextLog_MultipleWrites(t *testing.T) {
 	expected := `127.0.0.1 - - [10/Oct/2000:13:55:36 -0700] "GET /multiwrite HTTP/1.1" 200 11`
 	assert.Equal(t, expected, logOutput)
 	assert.Equal(t, "hello world", rr.Body.String())
+}
+
+func TestTextLog_DefaultSink(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	require.NoError(t, err)
+	stdout := os.Stdout
+	os.Stdout = writer
+	defer func() { os.Stdout = stdout }()
+
+	handler := TextLog(withTestClock(time.Date(2000, 10, 10, 13, 55, 36, 0, time.UTC)))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/?a=%25s%25d", nil)
+	req.RemoteAddr = "127.0.0.1:8080"
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+
+	os.Stdout = stdout
+	require.NoError(t, writer.Close())
+	output, err := io.ReadAll(reader)
+	require.NoError(t, err)
+
+	line := `127.0.0.1 - - [10/Oct/2000:13:55:36 +0000] "GET /?a=%25s%25d HTTP/1.1" 200 0` + "\n"
+	assert.Equal(t, line+line, string(output))
 }

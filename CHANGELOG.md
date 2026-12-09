@@ -6,6 +6,9 @@
 
 - Fix RedirectTrailingSlashes redirecting to other hosts for paths
   starting with `//`
+- Response wrappers now apply their headers when flushed before writing,
+  and support `http.ResponseController` (e.g. for hijacking connections)
+- Compress now flushes compressed data when the response is flushed
 - Compress no longer corrupts empty responses or re-encodes responses that
   already have a Content-Encoding
 

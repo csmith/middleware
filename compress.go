@@ -111,12 +111,6 @@ func (g *gzipWrapper) WriteHeader(code int) {
 	g.ResponseWriter.WriteHeader(code)
 }
 
-func (g *gzipWrapper) close() {
-	if g.w != nil {
-		_ = g.w.Close()
-	}
-}
-
 func (g *gzipWrapper) Write(b []byte) (int, error) {
 	if !g.headers {
 		g.WriteHeader(http.StatusOK)
@@ -128,7 +122,23 @@ func (g *gzipWrapper) Write(b []byte) (int, error) {
 }
 
 func (g *gzipWrapper) Flush() {
+	if !g.headers {
+		g.WriteHeader(http.StatusOK)
+	}
+	if g.w != nil {
+		_ = g.w.Flush()
+	}
 	if flusher, ok := g.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()
+	}
+}
+
+func (g *gzipWrapper) Unwrap() http.ResponseWriter {
+	return g.ResponseWriter
+}
+
+func (g *gzipWrapper) close() {
+	if g.w != nil {
+		_ = g.w.Close()
 	}
 }

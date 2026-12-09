@@ -111,7 +111,14 @@ func (c *cacheControlWrapper) Write(b []byte) (int, error) {
 }
 
 func (c *cacheControlWrapper) Flush() {
+	if !c.headers {
+		c.WriteHeader(http.StatusOK)
+	}
 	if flusher, ok := c.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()
 	}
+}
+
+func (c *cacheControlWrapper) Unwrap() http.ResponseWriter {
+	return c.ResponseWriter
 }

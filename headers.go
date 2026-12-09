@@ -61,7 +61,14 @@ func (h *headersWrapper) Write(b []byte) (int, error) {
 }
 
 func (h *headersWrapper) Flush() {
+	if !h.headers {
+		h.WriteHeader(http.StatusOK)
+	}
 	if flusher, ok := h.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()
 	}
+}
+
+func (h *headersWrapper) Unwrap() http.ResponseWriter {
+	return h.ResponseWriter
 }

@@ -90,7 +90,14 @@ func (e *errorHandlingWrapper) Write(b []byte) (int, error) {
 }
 
 func (e *errorHandlingWrapper) Flush() {
+	if !e.headers {
+		e.WriteHeader(http.StatusOK)
+	}
 	if flusher, ok := e.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()
 	}
+}
+
+func (e *errorHandlingWrapper) Unwrap() http.ResponseWriter {
+	return e.ResponseWriter
 }

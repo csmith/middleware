@@ -156,7 +156,14 @@ func (t *textLogWrapper) Write(b []byte) (int, error) {
 }
 
 func (t *textLogWrapper) Flush() {
+	if !t.headers {
+		t.WriteHeader(http.StatusOK)
+	}
 	if flusher, ok := t.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()
 	}
+}
+
+func (t *textLogWrapper) Unwrap() http.ResponseWriter {
+	return t.ResponseWriter
 }

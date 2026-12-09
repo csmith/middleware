@@ -4,6 +4,8 @@
 
 ### Bug fixes
 
+- CrossOriginProtection now checks the `Origin` header when `Sec-Fetch-Site`
+  is absent
 - Fix RedirectTrailingSlashes redirecting to other hosts for paths
   starting with `//`
 - Response wrappers now apply their headers when flushed before writing,

@@ -106,7 +106,8 @@ func main() {
 Defends against CSRF attacks by denying unsafe requests that originated from a
 different origin. GET, HEAD and OPTIONS requests are always allowed. Any other
 request has its `Sec-Fetch-Site` header verified. If present, it must either be
-`same-origin` or `none` for the request to proceed.
+`same-origin` or `none` for the request to proceed. If it is absent, the host in
+the `Origin` header, if any, must match the request's `Host`.
 
 Denied requests are responded to with a 403 response with no body. Chain this
 middleware with Error Handler to customise this.

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -65,6 +66,43 @@ func TestCrossOriginProtection(t *testing.T) {
 
 			assert.Equal(t, tt.expectedStatus, rr.Code)
 			assert.Equal(t, tt.expectedBody, rr.Body.String())
+		})
+	}
+}
+
+func TestCrossOriginProtection_OriginFallback(t *testing.T) {
+	handler := CrossOriginProtection()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	tests := []struct {
+		name           string
+		secFetchSite   string
+		origin         string
+		expectedStatus int
+	}{
+		{"no headers", "", "", http.StatusOK},
+		{"matching origin", "", "http://example.com", http.StatusOK},
+		{"mismatched origin", "", "http://evil.com", http.StatusForbidden},
+		{"mismatched port", "", "http://example.com:8080", http.StatusForbidden},
+		{"null origin", "", "null", http.StatusForbidden},
+		{"same-origin overrides origin", "same-origin", "http://evil.com", http.StatusOK},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "http://example.com/test", nil)
+			if tt.secFetchSite != "" {
+				req.Header.Set("Sec-Fetch-Site", tt.secFetchSite)
+			}
+			if tt.origin != "" {
+				req.Header.Set("Origin", tt.origin)
+			}
+			rr := httptest.NewRecorder()
+
+			handler.ServeHTTP(rr, req)
+
+			assert.Equal(t, tt.expectedStatus, rr.Code)
 		})
 	}
 }
